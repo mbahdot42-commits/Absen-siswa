@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Presensi Siswa 2026 - Print Optimized</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <style>
+        /* Pengaturan Khusus Cetak/Print */
+        @media print {
+            @page { 
+                size: landscape; 
+                margin: 1cm; 
+            }
+            .no-print { display: none !important; }
+            body { background-color: white !important; padding: 0 !important; }
+            .max-w-7xl { max-width: 100% !important; box-shadow: none !important; border: none !important; }
+            table { font-size: 8px !important; width: 100% !important; border-collapse: collapse; }
+            th, td { border: 1px solid black !important; padding: 2px !important; }
+            #schoolName { border: none !important; font-size: 20px !important; }
+        }
+
+        /* Gaya Interaktif di Layar */
+        .cell-input:focus { outline: 2px solid #3b82f6; background: #eff6ff; }
+        .bg-alpa { background-color: #fecaca !important; }
+        .bg-sakit { background-color: #fef08a !important; }
+        .bg-izin { background-color: #bfdbfe !important; }
+    </style>
+</head>
+<body class="bg-slate-100 p-4">
+
+    <div class="max-w-[100%] mx-auto bg-white p-6 rounded-xl shadow-lg">
+        <header class="text-center mb-6">
+            <h1 id="schoolName" contenteditable="true" oninput="saveData()" class="text-2xl font-bold text-blue-900 border-b-2 border-dashed border-blue-300 inline-block focus:outline-none">
+                KLIK UNTUK ISI NAMA SEKOLAH
+            </h1>
+            <p id="currentMonthLabel" class="text-slate-600 font-bold uppercase mt-1"></p>
+        </header>
+
+        <div class="no-print flex flex-wrap justify-between items-center mb-6 gap-4 bg-blue-50 p-4 rounded-lg">
+            <div class="flex items-center gap-3">
+                <select id="monthSelect" onchange="renderTable()" class="border rounded px-3 py-2 bg-white font-bold">
+                    <option value="0">Januari 2026</option>
+                    <option value="1">Februari 2026</option>
+                    <option value="2">Maret 2026</option>
+                    <option value="3">April 2026</option>
+                    <option value="4">Mei 2026</option>
+                    <option value="5">Juni 2026</option>
+                </select>
+                <button onclick="addRow()" class="bg-blue-600 text-white px-4 py-2 rounded hover:bg-blue-700 font-bold">+ Siswa</button>
+            </div>
+            
+            <div class="flex gap-2">
+                <button onclick="window.print()" class="bg-gray-800 text-white px-5 py-2 rounded hover:bg-black font-bold flex items-center gap-2">
+                    <span>🖨️ Cetak Ke PDF / Printer</span>
+                </button>
+                <button onclick="exportToExcel()" class="bg-emerald-600 text-white px-5 py-2 rounded hover:bg-emerald-700 font-bold">
+                    📥 Excel
+                </button>
+            </div>
+        </div>
+
+        <div class="overflow-x-auto border">
+            <table id="attendanceTable" class="w-full text-[10px] border-collapse">
+                <thead class="bg-slate-200">
+                    <tr id="tableHeader"></tr>
+                </thead>
+                <tbody id="tableBody"></tbody>
+            </table>
+        </div>
+
+        <div class="no-print mt-4 text-xs text-slate-400 italic">
+            * Tips Android: Gunakan mode landscape saat print agar tabel tidak terpotong.
+        </div>
+    </div>
+
+    <script>
+        let db = JSON.parse(localStorage.getItem('db_absen_2026')) || {
+            school: "NAMA SEKOLAH ANDA",
+            students: [{id: 1, nama: "Siswa 1", nisn: "001"}],
+            data: {} 
+        };
+
+        function saveData() {
+            db.school = document.getElementById('schoolName').innerText;
+            localStorage.setItem('db_absen_2026', JSON.stringify(db));
+        }
+
+        function renderTable() {
+            const monthIdx = parseInt(document.getElementById('monthSelect').value);
+            const days = new Date(2026, monthIdx + 1, 0).getDate();
+            const monthName = document.getElementById('monthSelect').options[monthIdx].text;
+            document.getElementById('currentMonthLabel').innerText = "Laporan Presensi - " + monthName;
+            
+            // Header
+            let head = `<th class="border p-1 bg-slate-100">No</th><th class="border p-1 bg-slate-100 min-w-[120px]">Nama</th><th class="border p-1 bg-slate-100">NISN</th>`;
+            for(let i=1; i<=days; i++) {
+                const isSun = new Date(2026, monthIdx, i).getDay() === 0;
+                head += `<th class="border p-1 ${isSun?'bg-red-200 text-red-700':''}">${i}</th>`;
+            }
+            head += `<th class="border p-1 bg-orange-100">H</th><th class="border p-1 bg-orange-100">S</th><th class="border p-1 bg-orange-100">I</th><th class="border p-1 bg-orange-100">A</th>`;
+            document.getElementById('tableHeader').innerHTML = head;
+
+            // Body
+            let body = "";
+            db.students.forEach((s, sIdx) => {
+                let counts = {H:0, S:0, I:0, A:0};
+                body += `<tr><td class="border p-1 text-center">${sIdx+1}</td>
+                         <td contenteditable="true" onblur="db.students[${sIdx}].nama=this.innerText;saveData()" class="border p-1">${s.nama}</td>
+                         <td contenteditable="true" onblur="db.students[${sIdx}].nisn=this.innerText;saveData()" class="border p-1">${s.nisn}</td>`;
+                
+                for(let i=1; i<=days; i++){
+                    const key = `${monthIdx}_${s.id}_${i}`;
+                    const val = db.data[key] || "";
+                    if(val.toUpperCase() in counts) counts[val.toUpperCase()]++;
+                    
+                    let cls = "";
+                    if(val.toUpperCase()==='A') cls="bg-alpa";
+                    if(val.toUpperCase()==='S') cls="bg-sakit";
+                    if(val.toUpperCase()==='I') cls="bg-izin";
+
+                    body += `<td contenteditable="true" oninput="updateVal('${key}', this)" class="border p-1 text-center ${cls}">${val}</td>`;
+                }
+                body += `<td class="border p-1 text-center font-bold text-green-700">${counts.H||0}</td>
+                         <td class="border p-1 text-center font-bold text-yellow-600">${counts.S||0}</td>
+                         <td class="border p-1 text-center font-bold text-blue-600">${counts.I||0}</td>
+                         <td class="border p-1 text-center font-bold text-red-600">${counts.A||0}</td></tr>`;
+            });
+            document.getElementById('tableBody').innerHTML = body;
+            document.getElementById('schoolName').innerText = db.school;
+        }
+
+        function updateVal(key, el) {
+            db.data[key] = el.innerText.toUpperCase();
+            saveData();
+            // Debounce refresh to update totals
+            clearTimeout(window.t);
+            window.t = setTimeout(renderTable, 1000);
+        }
+
+        function addRow() {
+            db.students.push({id: Date.now(), nama: "Siswa Baru", nisn: "-"});
+            saveData();
+            renderTable();
+        }
+
+        function exportToExcel() {
+            const wb = XLSX.utils.table_to_book(document.getElementById('attendanceTable'));
+            XLSX.writeFile(wb, `Presensi_2026.xlsx`);
+        }
+
+        window.onload = renderTable;
+    </script>
+</body>
+</html>
